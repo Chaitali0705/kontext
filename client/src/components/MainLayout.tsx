@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Layers, Plus, Users, X, Menu, Share2, CheckCircle, AlertTriangle, TrendingUp, BookOpen } from 'lucide-react';
+import { Layers, Plus, Users, X, Menu, Share2, CheckCircle, AlertTriangle, TrendingUp, BookOpen, Bot, Link2 } from 'lucide-react';
 import { useContextStore } from '../store/useContextStore';
 import clsx from 'clsx';
 import DecisionModal from './DecisionModal';
 import FailureModal from './FailureModal';
+import ContextAssistant from './ContextAssistant';
 
 interface MainLayoutProps {
     children: React.ReactNode;
@@ -17,6 +18,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
     const [isFailureModalOpen, setIsFailureModalOpen] = useState(false);
+    const [isAssistantOpen, setIsAssistantOpen] = useState(false);
 
     const handleContextClick = (contextId: string) => {
         const context = contexts.find(c => c.id === contextId);
@@ -234,6 +236,29 @@ export default function MainLayout({ children }: MainLayoutProps) {
                                 <TrendingUp className="w-5 h-5 shrink-0" />
                                 {sidebarOpen && <span className="text-sm font-semibold">Insights</span>}
                             </button>
+
+                            <button
+                                onClick={() => setIsAssistantOpen(true)}
+                                className={clsx(
+                                    "w-full px-4 py-3 rounded-2xl flex items-center gap-3 transition-all active:scale-[0.98]",
+                                    sidebarOpen ? "justify-start" : "justify-center"
+                                )}
+                                style={{ color: '#1C1C1E' }}
+                                title={sidebarOpen ? undefined : "Project Assistant"}
+                            >
+                                <Bot className="w-5 h-5 shrink-0" />
+                                {sidebarOpen && <span className="text-sm font-semibold">Assistant</span>}
+                            </button>
+
+                            <button
+                                onClick={() => navigate(`/integrations/${activeContext.id}`)}
+                                className={clsx("w-full px-4 py-3 rounded-2xl flex items-center gap-3 transition-all active:scale-[0.98]", sidebarOpen ? "justify-start" : "justify-center", isActive('/integrations') ? "bg-white shadow-sm" : "")}
+                                style={{ color: isActive('/integrations') ? '#FF9500' : '#8E8E93' }}
+                                title={sidebarOpen ? undefined : "Integrations"}
+                            >
+                                <Link2 className="w-5 h-5 shrink-0" />
+                                {sidebarOpen && <span className="text-sm font-semibold">Integrations</span>}
+                            </button>
                         </>
                     )}
                 </div>
@@ -257,6 +282,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 onSubmit={logFailure}
                 isLoading={isLoading}
             />
+            {isAssistantOpen && activeContext && (
+                <ContextAssistant context={activeContext} onClose={() => setIsAssistantOpen(false)} />
+            )}
         </div>
     );
 }

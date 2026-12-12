@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { sendError, sendSuccess } from '../utils/http';
 import { generateAISummary } from '../utils/llmService';
+import { moatScoreFromInDegrees } from '../utils/edgeService';
 
 const prisma = new PrismaClient();
 
@@ -15,13 +16,15 @@ export const getMetrics = async (req: Request, res: Response) => {
     }
 
     try {
+        const context = await prisma.context.findFirst({ where: { id: projectId, ...(req.authUser ? { teamId: req.authUser.teamId } : {}) } });
+        if (!context) return sendError(req, res, 404, 'Project not found');
         const [decisions, failures] = await Promise.all([
             prisma.decision.findMany({
                 where: { contextId: projectId },
-                select: { 
-                    id: true, 
-                    tags: true, 
-                    constraints: true, 
+                select: {
+                    id: true,
+                    tags: true,
+                    constraints: true,
                     createdAt: true,
                     timeSavedHours: true,
                     title: true,
@@ -30,8 +33,8 @@ export const getMetrics = async (req: Request, res: Response) => {
             }),
             prisma.failure.findMany({
                 where: { contextId: projectId },
-                select: { 
-                    id: true, 
+                select: {
+                    id: true,
                     createdAt: true,
                     title: true
                 }
@@ -57,17 +60,21 @@ export const getMetrics = async (req: Request, res: Response) => {
         const timeSavedHours = decisions.reduce((sum, d) => sum + (d.timeSavedHours || 0), 0);
         const timeSavedDays = Number((timeSavedHours / 8).toFixed(1));
 
-        // Calculate moat score with enhanced formula
-        const moatScore = Math.min(
-            100,
-            Math.round(
-                decisionsCount * 4 +
-                    failuresCount * 2 +
-                    reuseRate * 0.6 +
-                    Math.max(0, decisionsCount - failuresCount) * 1.5 +
-                    Math.min(timeSavedDays, 20) * 2
-            )
-        );
+        // Moat Score — graph-derived knowledge centrality (see edgeService for the
+        // full justification). in-degree = number of KnowledgeEdge rows pointing at
+        // a node; normalize by (N-1), average across all nodes, x100 -> 0..100.
+        // This replaces the old arbitrary `decisions*4 + failures*2 + ...` formula
+        // with a value grounded in how densely the knowledge actually interconnects.
+        // Note: edges are populated by recomputeEdges (POST /api/graph/recompute and
+        // after ingestion), so a context with no computed edges scores 0 by design.
+        const inDegreeGroups = await prisma.knowledgeEdge.groupBy({
+            by: ['toNodeId'],
+            where: { contextId: projectId },
+            _count: true
+        });
+        const nodeCount = decisionsCount + failuresCount;
+        const inDegrees = inDegreeGroups.map((g) => g._count);
+        const moatScore = moatScoreFromInDegrees(inDegrees, nodeCount);
 
         // Decision graph metrics
         const decisionConnections = new Map<string, number>();
@@ -178,6 +185,8 @@ export const generateProjectContext = async (req: Request, res: Response) => {
     }
 
     try {
+        const access = await prisma.context.findFirst({ where: { id: projectId, ...(req.authUser ? { teamId: req.authUser.teamId } : {}) } });
+        if (!access) return sendError(req, res, 404, 'Project not found');
         // Fetch project context
         const context = await prisma.context.findUnique({
             where: { id: projectId },
@@ -274,6 +283,8 @@ export const generateProjectInsights = async (req: Request, res: Response) => {
     }
 
     try {
+        const access = await prisma.context.findFirst({ where: { id: projectId, ...(req.authUser ? { teamId: req.authUser.teamId } : {}) } });
+        if (!access) return sendError(req, res, 404, 'Project not found');
         // Fetch all decisions and failures
         const [decisions, failures] = await Promise.all([
             prisma.decision.findMany({

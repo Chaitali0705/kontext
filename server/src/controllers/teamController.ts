@@ -14,7 +14,7 @@ export const getTeamMembers = async (req: Request, res: Response) => {
     
     try {
         const members = await prisma.user.findMany({
-            where: { teamId },
+            where: { teamId: req.authUser?.teamId || teamId },
             select: { id: true, email: true, name: true },
             orderBy: { name: 'asc' }
         });
@@ -38,6 +38,7 @@ export const inviteTeamMember = async (req: Request, res: Response) => {
     if (!teamId) {
         return sendError(req, res, 400, 'Team ID is required');
     }
+    if (req.authUser && teamId !== req.authUser.teamId) return sendError(req, res, 403, 'Team access denied');
     
     if (!email || typeof email !== 'string' || !email.includes('@')) {
         return sendError(req, res, 400, 'Valid email address is required');
@@ -108,6 +109,7 @@ export const inviteTeamMemberByProject = async (req: Request, res: Response) => 
         if (!resolvedTeamId) {
             return sendError(req, res, 400, 'Team is required');
         }
+        if (req.authUser && resolvedTeamId !== req.authUser.teamId) return sendError(req, res, 403, 'Team access denied');
 
         const existing = await prisma.user.findUnique({ where: { email } });
         if (existing && existing.teamId === resolvedTeamId) {
@@ -157,7 +159,7 @@ export const removeTeamMember = async (req: Request, res: Response) => {
             return sendError(req, res, 404, 'User not found');
         }
         
-        if (userExists.teamId !== teamId) {
+        if (userExists.teamId !== teamId || (req.authUser && teamId !== req.authUser.teamId)) {
             return sendError(req, res, 403, 'User does not belong to this team');
         }
         

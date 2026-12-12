@@ -9,6 +9,7 @@ const prisma = new PrismaClient();
 export const getContexts = async (req: Request, res: Response) => {
     try {
         const contexts = await prisma.context.findMany({
+            where: req.authUser ? { teamId: req.authUser.teamId } : undefined,
             include: {
                 _count: {
                     select: { decisions: true, failures: true }
@@ -36,7 +37,7 @@ export const createContext = async (req: Request, res: Response) => {
             return sendError(req, res, 400, firstError);
         }
 
-        const { name, description, teamId } = parsed.data;
+        const { name, description } = parsed.data;
 
         const trimmedName = String(name ?? '').trim();
         if (!trimmedName) {
@@ -44,8 +45,8 @@ export const createContext = async (req: Request, res: Response) => {
         }
 
         let team = null;
-        if (teamId) {
-            team = await prisma.team.findUnique({ where: { id: String(teamId) } });
+        if (req.authUser) {
+            team = await prisma.team.findUnique({ where: { id: req.authUser.teamId } });
             if (!team) return sendError(req, res, 400, 'Invalid teamId');
         } else {
             team = await prisma.team.findFirst();
@@ -94,8 +95,8 @@ export const createContext = async (req: Request, res: Response) => {
 export const getContextById = async (req: Request, res: Response) => {
     try {
         const contextId = Array.isArray(req.params.contextId) ? req.params.contextId[0] : req.params.contextId;
-        const context = await prisma.context.findUnique({
-            where: { id: contextId },
+        const context = await prisma.context.findFirst({
+            where: { id: contextId, ...(req.authUser ? { teamId: req.authUser.teamId } : {}) },
             include: {
                 _count: {
                     select: { decisions: true, failures: true }
@@ -121,7 +122,9 @@ export const deleteContext = async (req: Request, res: Response) => {
             return sendError(req, res, 400, 'Context ID is required');
         }
         
-        const context = await prisma.context.findUnique({ where: { id: contextId } });
+        const context = await prisma.context.findFirst({
+            where: { id: contextId, ...(req.authUser ? { teamId: req.authUser.teamId } : {}) }
+        });
         if (!context) {
             return sendError(req, res, 404, 'Project not found');
         }

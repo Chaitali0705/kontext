@@ -59,7 +59,7 @@ Instead of starting from zero every project, teams build a compounding knowledge
 - **Database**: PostgreSQL (Neon Cloud)
 - **ORM**: Prisma
 - **Validation**: Zod v4
-- **AI/LLM**: Pluggable (OpenAI, Anthropic, Local, Mock)
+- **AI/LLM**: Google Gemini or deterministic Mock mode
 
 ### Frontend
 - **Framework**: React 19 + TypeScript
@@ -98,8 +98,8 @@ Kontext uses a modern full-stack architecture designed for scalability and modul
                            │
                  ┌─────────▼───────────┐
                  │      AI Layer       │
-                 │  OpenAI / Anthropic │
-                 │   Local LLMs        │
+                 │   Google Gemini    │
+                 │   or Mock mode     │
                  └─────────┬───────────┘
                            │
                            │ Insights
@@ -149,6 +149,9 @@ Kontext uses a modern full-stack architecture designed for scalability and modul
    ```bash
    cd client
    npm install
+
+   # In production, set this to the public API URL before building
+   # VITE_API_URL=https://your-api-host.example.com/api
    
    # Start development server
    npm run dev
@@ -165,16 +168,42 @@ NODE_ENV=development
 DATABASE_URL="your_postgresql_connection_string"
 
 # AI/LLM Configuration (optional)
-LLM_PROVIDER=mock  # Options: openai, anthropic, local, mock
-# OPENAI_API_KEY=sk-your-key-here
-# ANTHROPIC_API_KEY=sk-ant-your-key-here
+LLM_PROVIDER=mock  # Options: gemini, mock
+# GEMINI_API_KEY=your-gemini-key
+# GEMINI_MODEL=gemini-3.6-flash
+# GITHUB_WEBHOOK_SECRET=your-webhook-secret
+# GITHUB_TOKEN=optional-github-token
+# AUTH_SECRET=long-random-secret-used-to-sign-Kontext-tokens
+# OIDC_ISSUER_URL=https://your-identity-provider.example.com/
+# OIDC_JWKS_URL=https://your-identity-provider.example.com/.well-known/jwks.json
+# OIDC_AUDIENCE=your-kontext-client-id
+# OIDC_EMAIL_CLAIM=email
+# OIDC_AUTO_PROVISION=false
+# OIDC_DEFAULT_TEAM_ID=team-id-required-if-auto-provisioning
+# CORS_ORIGIN=https://your-frontend-host
+# JIRA_BASE_URL=https://your-company.atlassian.net
+# JIRA_EMAIL=integration-user@example.com
+# JIRA_API_TOKEN=your-jira-api-token
+# JIRA_POLL_INTERVAL_MS=60000
 ```
 
 See `.env.example` for all available options and `LLM-INTEGRATION.md` for full AI setup guide.
 
+In production, send the provider's OIDC ID token to `POST /api/auth/exchange`. Kontext verifies it using `OIDC_ISSUER_URL`, `OIDC_JWKS_URL`, and `OIDC_AUDIENCE`, maps the provider subject to a local user, and returns a one-hour internal HS256 token. Store that returned token as `kontext_auth_token`; the client sends it automatically. The identity provider does not share `AUTH_SECRET`; only Kontext signs internal tokens with it. Jira polling requires the `JIRA_*` variables above and imports settled issues from active Jira project mappings.
+
 ---
 
 ## 📖 Usage
+
+### Connecting GitHub
+
+1. Open a project and select **Integrations**.
+2. Add the repository full name, for example `owner/repository`.
+3. In GitHub, create a webhook pointing to `https://your-host/api/webhooks/github`.
+4. Set the webhook content type to `application/json`, use the same secret as `GITHUB_WEBHOOK_SECRET`, and subscribe to **Pull requests** and **Issues**.
+5. Kontext processes merged pull requests and closed issues. Other GitHub events are acknowledged and ignored.
+
+The repository mapping must be active before events are accepted into the project.
 
 ### Creating Your First Project
 
@@ -237,7 +266,7 @@ Navigate to the **"Graph"** page to visualize your knowledge:
 - **Visual Network** - See connections between decisions, failures, and successes
 - **AI-Powered Summaries** - Each node displays an auto-generated summary
   - Uses mock extraction by default (no API needed)
-  - Supports OpenAI, Anthropic, or local LLMs (see `LLM-INTEGRATION.md`)
+   - Supports Google Gemini or mock mode
 - **Hover for Details** - View full context by hovering over nodes
 - **Color-Coded** - Orange (decisions), Red (failures), Green (successes)
 
@@ -400,7 +429,7 @@ node smoke.js
 - [x] Delete functionality for decisions/failures/projects
 - [x] Quick-add buttons in sidebar
 - [x] AI-powered summaries in knowledge graph
-- [x] Pluggable LLM infrastructure (OpenAI, Anthropic, Local)
+- [x] Gemini/mock LLM integration
 - [ ] Full LLM integration (you integrate your API)
 - [ ] Kontext AI assistant (context-aware Q&A)
 - [ ] Search functionality across decisions/failures

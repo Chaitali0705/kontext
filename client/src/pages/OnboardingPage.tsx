@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronRight } from 'lucide-react';
+import { BookOpen, ChevronRight, Link2 } from 'lucide-react';
 import { useContextStore } from '../store/useContextStore';
 import MainLayout from '../components/MainLayout';
+import { sourceService, type IngestionSource } from '../services/api';
 
 export default function OnboardingPage() {
   const { contextId } = useParams<{ contextId: string }>();
   const navigate = useNavigate();
   const store = useContextStore();
   const [currentStep, setCurrentStep] = useState(1);
+  const [sources, setSources] = useState<IngestionSource[]>([]);
 
   useEffect(() => {
     if (!contextId) return;
@@ -23,6 +25,11 @@ export default function OnboardingPage() {
       setCurrentStep(Math.min(4, Math.max(1, store.currentUser.onboardingStep)));
     }
   }, [store.currentUser?.onboardingStep]);
+
+  useEffect(() => {
+    if (!contextId) return;
+    sourceService.list(contextId).then(setSources).catch(() => setSources([]));
+  }, [contextId]);
 
   const totalSteps = 4;
 
@@ -55,8 +62,17 @@ export default function OnboardingPage() {
             <BookOpen className="w-5 h-5" />
             Onboarding
           </h1>
-          <div className="text-sm text-[#8E8E93]">
-            Step {currentStep} of {totalSteps}
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => navigate(`/integrations/${contextId}`)}
+              className="flex items-center gap-2 rounded-xl bg-[#FFF4E5] px-3 py-2 text-sm font-semibold text-[#C76D00] hover:bg-[#FFE9C7]"
+            >
+              <Link2 className="w-4 h-4" />
+              {sources.length > 0 ? `${sources.length} source${sources.length === 1 ? '' : 's'} connected` : 'Connect GitHub or Jira'}
+            </button>
+            <div className="text-sm text-[#8E8E93]">
+              Step {currentStep} of {totalSteps}
+            </div>
           </div>
         </div>
 
@@ -77,6 +93,18 @@ export default function OnboardingPage() {
               <section className="space-y-4">
                 <h2 className="text-2xl font-bold text-[#1C1C1E]">Step 1: Project Overview</h2>
                 <p className="text-[#8E8E93]">{store.activeContext.description || 'No description added yet.'}</p>
+                <div className="rounded-xl bg-[#F2F2F7] p-4 text-sm text-[#1C1C1E]">
+                  <p className="font-semibold">Bring in project history</p>
+                  <p className="mt-1 text-[#8E8E93]">
+                    Connect a GitHub repository using owner/repository or a Jira project using its project key. Provider credentials are configured on the server during deployment.
+                  </p>
+                  <button
+                    onClick={() => navigate(`/integrations/${contextId}`)}
+                    className="mt-3 font-semibold text-[#C76D00] hover:underline"
+                  >
+                    Configure integrations
+                  </button>
+                </div>
               </section>
             )}
 
