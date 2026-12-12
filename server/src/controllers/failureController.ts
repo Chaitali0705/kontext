@@ -13,7 +13,7 @@ export const getFailures = async (req: Request, res: Response) => {
     
     try {
         const failures = await prisma.failure.findMany({
-            where: { contextId: String(contextId) },
+            where: { contextId: String(contextId), ...(req.authUser ? { context: { teamId: req.authUser.teamId } } : {}) },
             orderBy: { createdAt: 'desc' },
             include: { author: { select: { name: true, id: true } } }
         });
@@ -51,7 +51,9 @@ export const createFailure = async (req: Request, res: Response) => {
 
     try {
         // Automatically find our seeded user (Alice Engineer)
-        const user = await prisma.user.findFirst();
+        const context = await prisma.context.findFirst({ where: { id: contextId.trim(), ...(req.authUser ? { teamId: req.authUser.teamId } : {}) } });
+        if (!context) return sendError(req, res, 404, 'Project not found');
+        const user = req.authUser || await prisma.user.findFirst();
         
         if (!user) return sendError(req, res, 404, 'User not found');
 
@@ -76,7 +78,7 @@ export const deleteFailure = async (req: Request, res: Response) => {
     const failureId = String(req.params.failureId);
     
     try {
-        const failure = await prisma.failure.findUnique({ where: { id: failureId } });
+        const failure = await prisma.failure.findFirst({ where: { id: failureId, ...(req.authUser ? { context: { teamId: req.authUser.teamId } } : {}) } });
         if (!failure) return sendError(req, res, 404, 'Failure not found');
 
         await prisma.failure.delete({ where: { id: failureId } });

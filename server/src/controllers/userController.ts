@@ -8,8 +8,8 @@ const prisma = new PrismaClient();
 // Mock auth - return current user (in real app, would use JWT/session)
 export const getCurrentUser = async (req: Request, res: Response) => {
     try {
-        // Try to get any user (for demo purposes)
-        let user = await prisma.user.findFirst({
+        let user = req.authUser ? await prisma.user.findUnique({
+            where: { id: req.authUser.id },
             select: {
                 id: true,
                 email: true,
@@ -18,7 +18,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
                 onboardingStep: true,
                 onboardingCompletedAt: true
             }
-        });
+        }) : null;
         
         if (!user) {
             // Create a default user if none exists
@@ -50,6 +50,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
 
 export const markOnboardingComplete = async (req: Request, res: Response) => {
     const userId = Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId;
+    if (req.authUser && userId !== req.authUser.id) return sendError(req, res, 403, 'Cannot update another user');
     
     try {
         const user = await prisma.user.update({
@@ -73,10 +74,10 @@ export const patchOnboarding = async (req: Request, res: Response) => {
         return sendError(req, res, 400, firstError);
     }
 
-    const { userId, step, completed } = parsed.data;
+    const { userId: requestedUserId, step, completed } = parsed.data;
 
     try {
-        let targetUserId = userId;
+        let targetUserId = requestedUserId || req.authUser?.id;
         if (!targetUserId) {
             const currentUser = await prisma.user.findFirst({ select: { id: true } });
             if (!currentUser) {

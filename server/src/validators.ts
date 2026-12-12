@@ -50,3 +50,16 @@ export const onboardingSchema = z.object({
   step: z.number().int().min(1).max(4),
   completed: z.boolean().optional()
 });
+
+export const ingestionSourceSchema = z.object({
+  source: z.enum(['github', 'jira', 'slack']),
+  externalKey: z.preprocess(
+    (val) => typeof val === 'string' ? val.trim() : val,
+    z.string().min(1, 'External source key is required').max(200)
+  ),
+  active: z.boolean().optional().default(true)
+});
+
+export const updateIngestionSourceSchema = z.object({
+  active: z.boolean()
+});

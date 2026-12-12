@@ -87,8 +87,14 @@ interface ContextState {
     hasData: () => boolean;
 }
 
-const API_BASE = 'http://localhost:3001/api';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 const api = axios.create({ baseURL: API_BASE });
+
+api.interceptors.request.use((config) => {
+    const token = localStorage.getItem('kontext_auth_token') || import.meta.env.VITE_AUTH_TOKEN;
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+});
 
 export const useContextStore = create<ContextState>((set, get) => ({
     currentUser: null,
@@ -202,7 +208,7 @@ export const useContextStore = create<ContextState>((set, get) => ({
             const context = get().activeContext;
             if (!context) return;
             
-            await api.post('/team/invite', {
+            await api.post('/teams/invite', {
                 projectId: context.id,
                 email,
                 name,

@@ -13,7 +13,7 @@ export const getDecisions = async (req: Request, res: Response) => {
   
   try {
     const decisions = await prisma.decision.findMany({
-      where: { contextId: String(contextId) },
+      where: { contextId: String(contextId), ...(req.authUser ? { context: { teamId: req.authUser.teamId } } : {}) },
       orderBy: { createdAt: 'desc' },
       include: { author: { select: { name: true, id: true } } }
     });
@@ -54,7 +54,9 @@ export const createDecision = async (req: Request, res: Response) => {
   }
 
   try {
-    const user = await prisma.user.findFirst();
+    const context = await prisma.context.findFirst({ where: { id: String(contextId), ...(req.authUser ? { teamId: req.authUser.teamId } : {}) } });
+    if (!context) return sendError(req, res, 404, 'Project not found');
+    const user = req.authUser || await prisma.user.findFirst();
     if (!user) return sendError(req, res, 404, 'User not found');
 
     const decision = await prisma.decision.create({
@@ -107,7 +109,7 @@ export const getSimilarDecisions = async (req: Request, res: Response) => {
 
   try {
     const decisions = await prisma.decision.findMany({
-      where: { contextId: projectId },
+      where: { contextId: projectId, ...(req.authUser ? { context: { teamId: req.authUser.teamId } } : {}) },
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -163,7 +165,7 @@ export const invalidateConstraint = async (req: Request, res: Response) => {
   const { brokenConstraint } = req.body;
 
   try {
-    const decision = await prisma.decision.findUnique({ where: { id: decisionId } });
+    const decision = await prisma.decision.findFirst({ where: { id: decisionId, ...(req.authUser ? { context: { teamId: req.authUser.teamId } } : {}) } });
     if (!decision) return sendError(req, res, 404, 'Decision not found');
 
     const updatedBrokenRules = [...(decision.brokenRules || []), brokenConstraint];
@@ -186,7 +188,7 @@ export const deleteDecision = async (req: Request, res: Response) => {
   const decisionId = String(req.params.decisionId);
   
   try {
-    const decision = await prisma.decision.findUnique({ where: { id: decisionId } });
+    const decision = await prisma.decision.findFirst({ where: { id: decisionId, ...(req.authUser ? { context: { teamId: req.authUser.teamId } } : {}) } });
     if (!decision) return sendError(req, res, 404, 'Decision not found');
 
     await prisma.decision.delete({ where: { id: decisionId } });

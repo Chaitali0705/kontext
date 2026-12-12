@@ -117,9 +117,9 @@ The AI should politely decline or redirect:
 
 ### Phase 1: Basic Context-Aware Q&A
 - [x] Define system prompt (this document)
-- [ ] Implement AI endpoint in backend
-- [ ] Create chat UI in frontend
-- [ ] Connect to project context
+- [x] Implement AI endpoint in backend (`POST /api/ai/ask`)
+- [x] Create chat UI in frontend (Project Assistant in the main layout)
+- [x] Connect to project context with bounded record retrieval
 
 ### Phase 2: Advanced Features
 - [ ] Decision similarity search
@@ -200,8 +200,8 @@ The AI is:
 
 ## Status
 
-- **Current**: Specification defined
-- **Next**: Backend implementation
+- **Current**: Phase 1 context-aware Q&A implemented with Gemini and offline mock modes
+- **Next**: Add semantic retrieval, proactive warnings, and persisted conversations
 - **Target**: Q2 2026 release
 
 ---

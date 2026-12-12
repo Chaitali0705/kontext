@@ -5,8 +5,11 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Neon: pooled connection (DATABASE_URL) is used by the app at runtime;
+  // the direct connection (DIRECT_URL) is used only by `prisma migrate`.
+  directUrl = env("DIRECT_URL")
 }
 
 // 1. TEAMS & USERS
@@ -19,68 +22,173 @@ model Team {
 }
 
 model User {
-  id                      String     @id @default(uuid())
-  email                   String     @unique
-  name                    String?
-  teamId                  String
-  team                    Team       @relation(fields: [teamId], references: [id])
-  decisions               Decision[]
-  failures                Failure[]
-  onboardingStep          Int        @default(1)
-  onboardingCompletedAt   DateTime?
+  id                    String     @id @default(uuid())
+  email                 String     @unique
+  name                  String?
+  authIssuer            String?
+  authSubject           String?
+  teamId                String
+  team                  Team       @relation(fields: [teamId], references: [id])
+  decisions             Decision[]
+  failures              Failure[]
+  onboardingStep        Int        @default(1)
+  onboardingCompletedAt DateTime?
+  // System/bot account used to author auto-ingested records (GitHub/Jira/Slack).
+  isSystem              Boolean    @default(false)
+
+  @@unique([authIssuer, authSubject])
 }
 
 // 2. CONTEXTS (Projects/Topics)
 model Context {
-  id          String     @id @default(uuid())
-  name        String
-  description String?
-  teamId      String
-  team        Team       @relation(fields: [teamId], references: [id])
-  decisions   Decision[]
-  failures    Failure[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id               String            @id @default(uuid())
+  name             String
+  description      String?
+  teamId           String
+  team             Team              @relation(fields: [teamId], references: [id])
+  decisions        Decision[]
+  failures         Failure[]
+  knowledgeEdges   KnowledgeEdge[]
+  rawEvents        RawEvent[]
+  ingestionSources IngestionSource[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 }
 
 // 3. DECISION DNA (The Core Moat)
 model Decision {
-  id          String   @id @default(uuid())
-  title       String
-  content     String
-  rationale   String
-  tags        String[]
-  
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  rationale String
+  tags      String[]
+
   // --- NEW CONSTRAINT FIELDS ---
-  status      String   @default("active") // "active", "warning", "deprecated"
-  constraints String[] // Array of strings e.g., ["Under 1000 users", "US-only"]
-  brokenRules String[] // Array to track which constraints were invalidated
+  status         String   @default("active") // "active", "warning", "deprecated"
+  constraints    String[] // Array of strings e.g., ["Under 1000 users", "US-only"]
+  brokenRules    String[] // Array to track which constraints were invalidated
   // --- METRICS FIELDS ---
-  timeSavedHours    Int?     // Hours saved by referencing this decision
-  
+  timeSavedHours Int? // Hours saved by referencing this decision
+
   alternatives String[]
   outcome      String   @default("pending")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  contextId   String
-  context     Context  @relation(fields: [contextId], references: [id], onDelete: Cascade)
-  authorId    String
-  author      User     @relation(fields: [authorId], references: [id])
+  contextId String
+  context   Context @relation(fields: [contextId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User    @relation(fields: [authorId], references: [id])
+
+  // --- SOURCE TRACEABILITY (auto-ingestion) ---
+  // Populated for records extracted from GitHub/Jira/Slack; null for manual entries.
+  sourceEventId String?
+  sourceEvent   RawEvent? @relation(fields: [sourceEventId], references: [id], onDelete: SetNull)
+  sourceUrl     String?
+
+  // --- EMBEDDINGS (semantic knowledge graph) ---
+  // Gemini embedding of the decision text; used for cosine-similarity edges.
+  embedding      Float[]
+  embeddingModel String?
+  embeddedAt     DateTime?
+
+  // Failures caused by this decision (see Failure.triggeredByDecisionId).
+  triggeredFailures Failure[] @relation("DecisionTriggeredFailures")
 }
 
 // 4. FAILURE LIBRARY (Learning from Mistakes)
 model Failure {
-  id           String   @id @default(uuid())
+  id           String @id @default(uuid())
   title        String
   whatFailed   String
   whyFailed    String
-  costEstimate Int?     // Hours lost
-  
-  contextId    String
-  context      Context  @relation(fields: [contextId], references: [id], onDelete: Cascade)
-  authorId     String
-  author       User     @relation(fields: [authorId], references: [id])
-  
-  createdAt    DateTime @default(now())
+  costEstimate Int? // Hours lost
+
+  contextId String
+  // Cascade on delete so removing a Context cleans up its failures (matches the
+  // intent of the retired server/fix-cascade.* one-off scripts, and Decision above).
+  context   Context @relation(fields: [contextId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User    @relation(fields: [authorId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  // --- SOURCE TRACEABILITY (auto-ingestion) ---
+  sourceEventId String?
+  sourceEvent   RawEvent? @relation(fields: [sourceEventId], references: [id], onDelete: SetNull)
+  sourceUrl     String?
+
+  // Decision that led to this failure, if known (causal "led_to" edge).
+  triggeredByDecisionId String?
+  triggeredByDecision   Decision? @relation("DecisionTriggeredFailures", fields: [triggeredByDecisionId], references: [id], onDelete: SetNull)
+
+  // --- EMBEDDINGS ---
+  embedding      Float[]
+  embeddingModel String?
+  embeddedAt     DateTime?
+}
+
+// 5. KNOWLEDGE GRAPH EDGES (persisted, embedding-derived)
+// Replaces the old per-request keyword-overlap edges. Each row is a directed
+// relationship between two nodes (decisions/failures) inside a single context.
+model KnowledgeEdge {
+  id        String  @id @default(uuid())
+  contextId String
+  context   Context @relation(fields: [contextId], references: [id], onDelete: Cascade)
+
+  fromNodeId String // raw Decision/Failure id (no d_/f_ prefix)
+  fromType   String // "decision" | "failure"
+  toNodeId   String // raw Decision/Failure id
+  toType     String // "decision" | "failure"
+
+  // "led_to" | "contradicts" | "similar_to" | "superseded_by"
+  relationshipType String
+  weight           Float // confidence / relevance (cosine similarity for similar_to)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([fromNodeId, toNodeId, relationshipType])
+  @@index([toNodeId]) // in-degree lookups for the Moat Score
+  @@index([contextId])
+}
+
+// 6. RAW EVENTS (auto-ingestion inbox)
+// Every inbound GitHub/Jira/Slack item lands here first; the extraction worker
+// then classifies it and (unless it's noise) turns it into a Decision/Failure.
+model RawEvent {
+  id         String @id @default(uuid())
+  source     String // "github" | "jira" | "slack"
+  sourceRef  String // canonical URL / external id (PR/issue url, jira key, slack ts)
+  rawContent String // combined text (title + body + comments)
+
+  contextId String
+  context   Context @relation(fields: [contextId], references: [id], onDelete: Cascade)
+
+  processed   Boolean   @default(false)
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime  @default(now())
+
+  decisions Decision[]
+  failures  Failure[]
+
+  @@unique([source, sourceRef]) // idempotent webhook / poll redelivery
+  @@index([processed])
+}
+
+// 7. INGESTION SOURCES (mapping: external source -> Kontext context)
+model IngestionSource {
+  id          String @id @default(uuid())
+  source      String // "github" | "jira" | "slack"
+  externalKey String // repo full_name / jira project key / slack channel id
+
+  contextId String
+  context   Context @relation(fields: [contextId], references: [id], onDelete: Cascade)
+
+  config    Json? // per-source state (e.g. jira poll cursor) & options
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([source, externalKey])
 }
