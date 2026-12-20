@@ -15,6 +15,7 @@ import ForgeReconciler, {
   xcss
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { readReview, readHistory, readAction } from './panelResponses';
 
 const card = xcss({
   backgroundColor: 'color.background.neutral',
@@ -102,7 +103,7 @@ function Panel() {
     warn('');
     try {
       const result = await invoke('feedback', { token: r.token, rating });
-      if (result.rating !== rating) throw Error();
+      if (!result || typeof result !== 'object' || !('rating' in result) || result.rating !== rating) throw Error();
       set({ ...r, rating });
     } catch {
       warn('Feedback could not be verified. Review again.');
@@ -120,14 +121,17 @@ function Panel() {
     confirm(null);
     notify(null);
     invoke('decisions')
+      .then(readHistory)
       .catch(() => ({ notice: 'Confluence unavailable.' }))
       .then((value) => {
         if (id === current.current) setHistory(value);
       });
     invoke('review')
+      .then(readReview)
       .catch(() => ({
         state: 'Incomplete',
-        message: 'Review unavailable. Check access and retry.'
+        message: 'Review unavailable. Check access and retry.',
+        test: ''
       }))
       .then((value) => {
         if (id === current.current) {
@@ -149,21 +153,21 @@ function Panel() {
     lock(true);
     notify(null);
     try {
-      const res = await invoke(
+      const response = await invoke(
         preview ? 'commit' : 'preview',
         preview || { token: r.token, text: draft }
       );
-      if (res.error) {
-        notify(res);
-        confirm(null);
-      } else if (res.saved) {
+      const res = readAction(response, Boolean(preview));
+      if ('error' in res || 'saved' in res) {
         notify(res);
         confirm(null);
       } else {
         confirm(res);
       }
     } catch {
-      notify({ error: 'Request interrupted. Check Jira comments before retrying.' });
+      notify({ error: preview
+        ? 'Delivery uncertain. Check Jira comments before retrying.'
+        : 'Preview unavailable. Review again before posting.' });
       confirm(null);
     } finally {
       lock(false);
@@ -181,7 +185,7 @@ function Panel() {
 
   const stale = history?.revision && history.revision !== r.revision;
   const hidden = r.rating === 'dismissed' && !stale && !r.coverage;
-  const canPost = Boolean(r.token) && !stale && r.state !== 'Condition addressed';
+  const canPost = Boolean(r.token) && !stale && !r.coverage && r.state === 'Possible repeat';
 
   return (
     <Stack space="space.150">
@@ -271,7 +275,7 @@ function Panel() {
               <Text>Posting unavailable. Refresh the review or copy the test manually.</Text>
             )}
             {note?.saved ? (
-              <SectionMessage appearance="confirmation">
+              <SectionMessage appearance="success">
                 <Text>Comment added to {r.key}.</Text>
               </SectionMessage>
             ) : !canPost ? (
