@@ -22,7 +22,7 @@ const incomplete = {state:'Incomplete', message:'Cannot verify this review. Chec
 const {select,outsideMechanism}=require('./checks');
 const {analyze,prose}=require('./natural');
 const {discover}=require('./discovery');
-async function review(id, read, predict, searchPage) {
+async function review(id, read, predict, searchPage, verify) {
   if (!/^(?:[A-Z][A-Z0-9_]*-\d+|\d+)$/.test(String(id))) return incomplete;
   try {
     const issue = await read(id);
@@ -79,6 +79,7 @@ async function review(id, read, predict, searchPage) {
     }
     if (!evidence.length && limited) return incomplete;
     if (!evidence.length) return {state:'No match', message:'No matching structured incident among the reviewed issues. Other risks remain unassessed.'};
+    if(verify) await verify([issue,...sources.filter(source=>evidence.includes(source.key))]);
     return {
       ...details,
       category:check?.label || "Session continuity",

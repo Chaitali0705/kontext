@@ -1,6 +1,22 @@
 # Guardian P0 combined test run
 
-Local candidate. Replace example issue keys with your synthetic fixtures. Do not run these steps against another workspace.
+## Development verification through 4.8.0
+
+| Check | Evidence | Result |
+| --- | --- | --- |
+| Clean local checkout with updated sources | 63 tests, panel and resolver builds, Forge lint | Passed |
+| Approval expiry on 4.7.0 | Confirmed after five minutes. Guardian rejected the request and no comment appeared. | Passed live |
+| Identical submissions on 4.7.0 | Two independent previews on one synthetic issue. The second reservation failed. Reload showed one saved comment. | Passed live |
+| Authorized review on 4.8.0 | After deployment the retry proposal showed Possible repeat, a project history citation and the preview button. | Passed live |
+| Revoked access and viewer isolation on 4.8.0 | Mocked Jira, Confluence and user identities. Checked evidence suppression, private feedback and comment denial. | Passed locally |
+
+### Remaining release checks
+
+- Use two demo accounts. Restrict a synthetic incident and decision page for one viewer. Verify the panel and Rovo omit private titles, quotes, IDs and drafts. Revoke access between preview and confirmation and verify zero new comments.
+- Verify a fresh installation of the same build for both products in an isolated demo environment. Keep the existing installation intact. Check consent, first launch, review, Rovo and Confluence citations. Repeat expiry and duplicate checks on the release candidate.
+- Confirm revocation of historically exposed credentials with each provider. Record only the date and outcome. A local file comparison cannot establish revocation.
+
+ Replace example issue keys with your synthetic fixtures. Do not run these steps against another workspace.
 
 ## Setup for the joint session
 1. Run npm ci, npm test, npm run build and forge lint from guardian. Review the scope change with the demo administrator. The CLI requires approval of MAJOR_VERSION_RULE at deployment.

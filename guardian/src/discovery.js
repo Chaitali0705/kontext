@@ -10,7 +10,7 @@ async function discover(issue, requestPage, check) {
   const pool=new Map();
   let nextPageToken;
   for(let page=0;page<2;page++){
-    const data=await requestPage({jql,fields:['summary','description','created','project'],maxResults:20,nextPageToken});
+    const data=await requestPage({jql,fields:['summary','description','created','project','updated'],maxResults:20,nextPageToken});
     if(!Array.isArray(data?.issues)) throw Error('Search unavailable');
     for(const candidate of data.issues){
       const {key,fields}=candidate;

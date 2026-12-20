@@ -3,7 +3,15 @@ import Resolver from '@forge/resolver';
 import {review} from './review';
 import {agentTools,draft} from './agentTools';
 
-const runReview=(key,reader)=>review(key,reader,predict,searchPage);
+// Recheck the revisions used for analysis before returning excerpts or drafts.
+async function verifyIssues(issues){
+  await Promise.all(issues.map(async issue=>{
+    const current=await read(issue.id||issue.key);
+    if(!issue.fields.updated || current.key!==issue.key || current.fields.updated!==issue.fields.updated)
+      throw Error('Review unavailable');
+  }));
+}
+const runReview=(key,reader)=>review(key,reader,predict,searchPage,verifyIssues);
 function present(finding,revision){
   const {test,...rest}=finding;
   const suggestion=draft(finding,revision);
@@ -81,6 +89,15 @@ const actions=safeguards(kvs,read,(id,text)=>api.asUser().requestJira(
     })
   }));
 const resolver = new Resolver();
+async function verifiedComparison(issue,origin){
+  const result=await decisions(issue,origin,pages,predict);
+  await Promise.all([verifyIssues([issue]),...(result.refs||[]).map(async ref=>{
+    const page=await pages.page(ref.id);
+    if(String(page.id)!==ref.id || page.status!=='current' || page.version?.number!==ref.version)
+      throw Error('Decision unavailable');
+  })]);
+  return result;
+}
 async function comparison(issue,siteUrl){
   let timer;
   const fail={notice:'Decision review unavailable. Check Confluence access or retry.'};
@@ -92,7 +109,7 @@ async function comparison(issue,siteUrl){
         origin=new URL(info.baseUrl).origin;
       } catch { /* Issue-key search still works without a canonical host. */ }
     }
-    return await Promise.race([decisions(issue,origin,pages,predict),
+    return await Promise.race([verifiedComparison(issue,origin),
       new Promise(resolve=>{timer=setTimeout(()=>resolve(fail),15000);})]);
   } catch {return fail;} finally {clearTimeout(timer);}
 }
@@ -101,7 +118,8 @@ resolver.define('review',async ({context})=>{
   const issue=await read(id);
   const finding=await runReview(id,key=>key===id?issue:read(key));
   let token;
-  try {token=await actions.issueReview(context,issue,finding);} catch {}
+  try {token=await actions.issueReview(context,issue,finding);}
+  catch {return {state:'Incomplete',message:'Review unavailable. Check access and retry.',key:issue.key,revision:issue.fields.updated};}
   let rating;
   if(token){
     try {rating=(await actions.feedback(context,{token})).rating;} catch {}
