@@ -10,13 +10,29 @@
 | Authorized review on 4.8.0 | After deployment the retry proposal showed Possible repeat, a project history citation and the preview button. | Passed live |
 | Revoked access and viewer isolation on 4.8.0 | Mocked Jira, Confluence and user identities. Checked evidence suppression, private feedback and comment denial. | Passed locally |
 
+## Staging verification
+
+The staging deployment used the same application code as development 4.8.0. Forge numbers each environment separately.
+
+| Check | Observed outcome |
+| --- | --- |
+| Fresh staging installation 2.0.0 | Installed Jira and Confluence on the designated demo site. The development installations remained available. |
+| First Jira review | Staging identified the duplicate-write risk, linked the correct historical incident and offered a test draft. |
+| Decision comparison | The original session decision v1 and newer recovery evidence v2 opened from the cited links. Both excerpts matched the sources. Persistence and test ownership were marked changed. |
+| Staging 2.1.0, authorized viewer | Used the explicitly named staging agent and panel on the same synthetic proposal. Both returned the same incident key, two decision page IDs, version dates and two changed constraints. Checked the excerpts against both source pages. |
+| Staging 2.1.0, viewer without Confluence | Repeated the same read-only Rovo prompt and panel review. Both retained the accessible Jira incident and reported limited Confluence coverage. Neither displayed the private page IDs, titles or quotes. Rovo did not trace a decision. |
+| Automated verification | 67 tests passed, including agreement between panel and agent, denied access, access revoked during analysis, page changes and unrelated page IDs. These use simulated identities. |
+| Credential follow-up | On 2026-12-20 the owner confirmed resetting the historical database password. No historical password match was found in current local credentials or the scanned tracked source. No old credential was used to authenticate. |
+
+For staging-only deployments, change the agent name in the untracked staging manifest to `Kontext Guardian Staging` before deployment. Leave the agent key, action keys, permissions and other environments unchanged.
+
 ### Remaining release checks
 
-- Use two demo accounts. Restrict a synthetic incident and decision page for one viewer. Verify the panel and Rovo omit private titles, quotes, IDs and drafts. Revoke access between preview and confirmation and verify zero new comments.
-- Verify a fresh installation of the same build for both products in an isolated demo environment. Keep the existing installation intact. Check consent, first launch, review, Rovo and Confluence citations. Repeat expiry and duplicate checks on the release candidate.
-- Confirm revocation of historically exposed credentials with each provider. Record only the date and outcome. A local file comparison cannot establish revocation.
+- The restricted viewer had standard Jira permissions and no Confluence or administrator role. Studio reappeared alongside Jira after a Jira-only grant. The only group observed was the default Jira user group. Verify entitlement dependencies before treating this as an exclusively Jira account.
+- Loss of incident access between preview and confirmation is covered by automated tests. A live revocation test remains open.
+- Repeat expiry and duplicate checks on the release candidate if the write flow changes.
 
- Replace example issue keys with your synthetic fixtures. Do not run these steps against another workspace.
+Replace example issue keys with synthetic fixtures. Run only on the approved demo site.
 
 ## Setup for the joint session
 1. Run npm ci, npm test, npm run build and forge lint from guardian. Review the scope change with the demo administrator. The CLI requires approval of MAJOR_VERSION_RULE at deployment.

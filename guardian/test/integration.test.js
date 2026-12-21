@@ -4,7 +4,7 @@ const {buildSync}=require('esbuild');
 const path=require('node:path');
 const source=buildSync({entryPoints:[path.resolve(__dirname,'../src/index.js')],bundle:true,write:false,platform:'node',packages:'external'}).outputFiles[0].text;
 const doc=(...lines)=>({type:'doc',content:lines.map(text=>({type:'paragraph',content:[{type:'text',text}]}))});
-function fixture({denyAfter=Infinity}={}){
+function fixture({denyAfter=Infinity,pageMode="revoked",model=false}={}){
  const context={cloudId:'demo',accountId:'viewer',extension:{issue:{id:'7'}}};
  const fields={updated:'a',created:'2026-01-01',project:{id:'1'},description:doc('Component: sessions','Session storage: process-local'),issuelinks:[{outwardIssue:{key:'INC-1'}}]};
  const issue={id:'7',key:'APP-7',fields};
@@ -20,11 +20,17 @@ function fixture({denyAfter=Infinity}={}){
    return {ok:true,json:async()=>url.includes('/search/')?{issues:[]}:url.includes('INC-1')?incident:url.includes('remotelink')?[]:issue};
   },requestConfluence:async url=>{
     if(url.includes('/search')) return {ok:true,json:async()=>({results:[{content:{type:'page',id:'45'}}]})};
-    if(++pageReads>1) return {ok:false,status:403};
-    return {ok:true,json:async()=>({id:'45',title:'Private decision',status:'current',version:{number:1},body:{atlas_doc_format:{value:JSON.stringify(doc('Restricted text'))}}})};
+    pageReads++;
+    if(pageMode==='denied'||(pageReads>1 && pageMode==='revoked')) return {ok:false,status:403};
+    return {ok:true,json:async()=>({id:'45',title:'Private decision',status:'current',version:{number:pageMode==='changed'?pageReads:1,createdAt:'2026-01-01T00:00:00Z'},body:{atlas_doc_format:{value:JSON.stringify(doc('Keep Redis as the shared store.','Our platform cannot persist sessions.'))}}})};
   }}),route:String.raw},
   '@forge/kvs':{kvs:{get:k=>db.get(k),delete:k=>db.delete(k),set(k,v,opt){if(opt.keyPolicy&&db.has(k))throw Error();db.set(k,v);}}},
-  '@forge/llm':{},'@forge/resolver':class{define(k,v){handlers[k]=v}getDefinitions(){return handlers}}
+  '@forge/llm':model?{
+   list:async()=>({models:[{model:'claude-haiku-test',status:'active'}]}),
+   chat:async()=>({choices:[{message:{content:JSON.stringify({
+    decision:'s0',constraints:[{reason:'s1',status:'unknown'}],alternatives:[],omittedConstraints:false
+   })}}]})
+  }:{},'@forge/resolver':class{define(k,v){handlers[k]=v}getDefinitions(){return handlers}}
  };
  const mod={exports:{}};
  new Function('module','exports','require',source)(mod,mod.exports,id=>mocks[id]||require(id));
@@ -86,3 +92,32 @@ test('panel, feedback, Rovo and confirmation share one issue lifecycle',async()=
  assert.equal((await api.suggestSafeguards(query,context)).state,'No draft');
  assert.ok((await call('preview',{token:revised.token,text:panel.test})).error);
 });
+
+test('panel and read-only Rovo actions agree on the authorized Confluence citation',async()=>{
+ const {api,call,context,query,posts}=fixture({pageMode:'readable',model:true});
+ context.siteUrl='https://example.test';
+ const panel=await call('decisions');
+ const result=await api.agent(query,context);
+ assert.equal(panel.base,'45');
+ assert.equal(result.decisionPage,panel.base);
+ assert.equal(result.decisionStatus,panel.state);
+ const detail=await api.traceDecision({...query,pageId:result.decisionPage},context);
+ assert.equal(detail.decision,'Keep Redis as the shared store.');
+ assert.equal(detail.constraints[0].reason,'Our platform cannot persist sessions.');
+ assert.deepEqual(detail.citations,[{id:'45',version:1,versionDate:'2026-01-01T00:00:00Z'}]);
+ assert.equal((await api.traceDecision({...query,pageId:'46'},context)).state,'Unavailable');
+ assert.equal(posts.length,0);
+});
+for(const pageMode of ['denied','revoked','changed']){
+ test('panel and Rovo withhold '+pageMode+' Confluence evidence',async()=>{
+  for(const target of ['panel','agent','trace']){
+   const {api,call,context,query,posts}=fixture({pageMode,model:true});
+   context.siteUrl='https://example.test';
+   const result=target==='panel'?await call('decisions'):target==='agent'?await api.agent(query,context):
+    await api.traceDecision({...query,pageId:'45'},context);
+   if(target==='trace')assert.equal(result.state,'Unavailable');
+   assert.doesNotMatch(JSON.stringify(result),/Private decision|Keep Redis|cannot persist sessions|"45"/);
+   assert.equal(posts.length,0);
+  }
+ });
+}
