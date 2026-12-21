@@ -1,5 +1,7 @@
 # Kontext 🧠
 
+**[Kontext Guardian for Forge](guardian/README.md)** compares proposed changes with past outages in Jira and Confluence. [Run the judge walkthrough](guardian/JUDGING.md).
+
 **The Intelligence Layer for Teams**
 
 Kontext helps teams turn everyday decisions and setbacks into reusable context that increases value over time. Build your team's competitive moat through systematic knowledge capture.
