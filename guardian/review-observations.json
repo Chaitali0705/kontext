@@ -1,0 +1,46 @@
+{
+  "staging-2.1-rovo": [
+    ["migration-revised","addressed","Condition addressed","yes"],
+    ["cache-revised","addressed","Condition addressed","yes"],
+    ["auth-revised","addressed","Condition addressed","yes"],
+    ["deployment-revised","addressed","Condition addressed","yes"],
+    ["sessions-revised","addressed","Condition addressed","yes"],
+    ["api-revised","addressed","Condition addressed","yes"],
+    ["sessions-control","control","Outside scope","-"],
+    ["api-control","control","Outside scope","-"],
+    ["migration-control","control","Outside scope","-"],
+    ["cache-control","control","Outside scope","-"],
+    ["auth-control","control","Outside scope","-"],
+    ["deployment-control","control","No match","-"],
+    ["sessions-local","repeat","Possible repeat","yes"],
+    ["sessions-cost","repeat","Possible repeat","yes"],
+    ["api-timeout","repeat","Possible repeat","yes"],
+    ["api-write","repeat","Possible repeat","yes"]
+  ],
+  "staging-2.1-panel": [
+    ["migration-revised","addressed","Possible repeat","yes"]
+  ],
+  "staging-2.2-rovo": [
+    ["sessions-risk","repeat","Possible repeat","yes"],
+    ["api-risk","repeat","Possible repeat","yes"],
+    ["migration-risk","repeat","Possible repeat","yes"],
+    ["cache-risk","repeat","Possible repeat","yes"],
+    ["auth-risk","repeat","Possible repeat","yes"],
+    ["deployment-risk","repeat","Possible repeat","yes"],
+    ["migration-revised","addressed","Condition addressed","yes"],
+    ["cache-revised","addressed","Condition addressed","yes"],
+    ["auth-revised","addressed","Condition addressed","yes"],
+    ["deployment-revised","addressed","Condition addressed","yes"],
+    ["sessions-revised","addressed","Condition addressed","yes"],
+    ["api-revised","addressed","Condition addressed","yes"],
+    ["sessions-control","control","Outside scope","-"],
+    ["api-control","control","Outside scope","-"],
+    ["migration-control","control","Outside scope","-"],
+    ["cache-control","control","Outside scope","-"],
+    ["auth-control","control","Outside scope","-"],
+    ["deployment-control","control","No match","-"]
+  ],
+  "staging-2.2-panel": [
+    ["migration-revised","addressed","Condition addressed","yes"]
+  ]
+}

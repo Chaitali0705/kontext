@@ -17,6 +17,21 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 import { readReview, readHistory, readAction } from './panelResponses';
 
+// A slow bridge must not leave the panel locked. Never retry a write automatically.
+async function request(name, payload) {
+  let timer;
+  try {
+    return await Promise.race([
+      invoke(name, payload),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Request timed out')), 25000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const card = xcss({
   backgroundColor: 'color.background.neutral',
   borderColor: 'color.border',
@@ -97,17 +112,20 @@ function Panel() {
   const [note, notify] = useState(null);
   const [ratingError, warn] = useState('');
 
+  const [ratingPending, setRatingPending] = useState(false);
   async function rate(rating) {
     if (busy) return;
     lock(true);
+    setRatingPending(true);
     warn('');
     try {
-      const result = await invoke('feedback', { token: r.token, rating });
+      const result = await request('feedback', { token: r.token, rating });
       if (!result || typeof result !== 'object' || !('rating' in result) || result.rating !== rating) throw Error();
       set({ ...r, rating });
     } catch {
       warn('Feedback could not be verified. Review again.');
     } finally {
+      setRatingPending(false);
       lock(false);
     }
   }
@@ -120,13 +138,13 @@ function Panel() {
     setHistory(null);
     confirm(null);
     notify(null);
-    invoke('decisions')
+    request('decisions')
       .then(readHistory)
       .catch(() => ({ notice: 'Confluence unavailable.' }))
       .then((value) => {
         if (id === current.current) setHistory(value);
       });
-    invoke('review')
+    request('review')
       .then(readReview)
       .catch(() => ({
         state: 'Incomplete',
@@ -153,7 +171,7 @@ function Panel() {
     lock(true);
     notify(null);
     try {
-      const response = await invoke(
+      const response = await request(
         preview ? 'commit' : 'preview',
         preview || { token: r.token, text: draft }
       );
@@ -178,26 +196,31 @@ function Panel() {
     return (
       <Inline space="space.100">
         <Spinner size="small" />
-        <Text>Reviewing Jira history{'\u2026'}</Text>
+        <Text>Reviewing Jira history…</Text>
+        <Text>{history ? 'Confluence check complete' : 'Checking Confluence…'}</Text>
       </Inline>
     );
   }
 
-  const stale = history?.revision && history.revision !== r.revision;
-  const hidden = r.rating === 'dismissed' && !stale && !r.coverage;
+  const stale = Boolean(history?.revision && r.revision && history.revision !== r.revision);
+  const hidden = stale || (r.rating === 'dismissed' && !r.coverage);
   const canPost = Boolean(r.token) && !stale && !r.coverage && r.state === 'Possible repeat';
 
   return (
     <Stack space="space.150">
       <Inline space="space.100" alignBlock="center" shouldWrap>
-        <Lozenge appearance={tone[r.state] || 'default'}>{r.state}</Lozenge>
-        <Text>{r.category || 'Engineering review'}</Text>
+        <Lozenge appearance={stale ? 'moved' : tone[r.state] || 'default'}>{stale ? 'Review outdated' : r.state}</Lozenge>
+        <Text>{!stale && (r.category || 'Engineering review')}</Text>
         <Button isDisabled={busy} onClick={run}>
           Review again
         </Button>
       </Inline>
 
-      {r.token && !stale && !preview && (
+      {!hidden && (r.state === 'Incomplete' ? (
+        <SectionMessage appearance="warning"><Text>{r.message}</Text></SectionMessage>
+      ) : <Text>{r.message}</Text>)}
+
+      {r.token && !stale && !preview && !note?.saved && (
         <Stack space="space.050">
           <Text>
             {hidden
@@ -230,8 +253,8 @@ function Panel() {
         </Stack>
       )}
 
-      {!hidden && <Text>{r.message}</Text>}
-      {r.coverage && (
+
+      {!stale && r.coverage && (
         <SectionMessage appearance="warning">
           <Text>{r.coverage}</Text>
         </SectionMessage>
@@ -263,9 +286,16 @@ function Panel() {
         </Box>
       )}
 
-      {stale ? <Text>Issue changed. Review again before continuing.</Text> : <History data={history} />}
+      {stale ? <SectionMessage appearance="warning"><Text>Issue changed. Review again before continuing.</Text></SectionMessage> : <History data={history} />}
 
-      {!hidden && r.verification && <Text>Verification reminder: {r.verification}</Text>}
+      {!hidden && r.verification && (
+        <Box xcss={card}>
+          <Stack space="space.100">
+            <Heading size="small">Verify before release</Heading>
+            <Text>{r.verification}</Text>
+          </Stack>
+        </Box>
+      )}
 
       {!hidden && r.test && (
         <Box xcss={card}>
@@ -300,7 +330,8 @@ function Panel() {
                       isDisabled={busy}
                       onChange={(event) => edit(event.target.value)}
                     />
-                    <Text>Keep private source details out of the comment.</Text>
+                    <Text>{draft.length}/800 characters · Keep private details out of Jira.</Text>
+                    {draft.trim().length < 8 && <Text>Enter at least 8 characters to preview.</Text>}
                   </>
                 )}
                 <Inline space="space.100" shouldWrap>
@@ -309,7 +340,7 @@ function Panel() {
                     isDisabled={busy || draft.trim().length < 8}
                     onClick={submit}
                   >
-                    {preview ? 'Confirm and post' : 'Preview comment'}
+                    {busy && !ratingPending ? (preview ? 'Posting…' : 'Preparing preview…') : (preview ? 'Confirm and post' : 'Preview comment')}
                   </Button>
                   {preview && (
                     <Button isDisabled={busy} onClick={() => confirm(null)}>

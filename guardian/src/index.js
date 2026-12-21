@@ -43,6 +43,10 @@ async function predict(instructions,data) {
   return typeof content==='string'?content:content.filter(c=>c.type==='text').map(c=>c.text).join('');
   } catch(error) {
     const status=Number(error?.status || error?.response?.status);
+    if(status===429 || status===503){
+      const reason=status===429?'AI request limit reached.':'AI service temporarily unavailable.';
+      throw Object.assign(new Error(reason),{guardianReason:reason});
+    }
     const reason=error?.reason==='No active Haiku or Sonnet model.'?error.reason:
       'Forge AI failed at '+stage+(status?' (HTTP '+status+')':'')+'.';
     throw Object.assign(new Error(reason),{guardianReason:reason});

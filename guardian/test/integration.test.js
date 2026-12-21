@@ -4,7 +4,7 @@ const {buildSync}=require('esbuild');
 const path=require('node:path');
 const source=buildSync({entryPoints:[path.resolve(__dirname,'../src/index.js')],bundle:true,write:false,platform:'node',packages:'external'}).outputFiles[0].text;
 const doc=(...lines)=>({type:'doc',content:lines.map(text=>({type:'paragraph',content:[{type:'text',text}]}))});
-function fixture({denyAfter=Infinity,pageMode="revoked",model=false}={}){
+function fixture({denyAfter=Infinity,pageMode="revoked",model=false,modelStatus}={}){
  const context={cloudId:'demo',accountId:'viewer',extension:{issue:{id:'7'}}};
  const fields={updated:'a',created:'2026-01-01',project:{id:'1'},description:doc('Component: sessions','Session storage: process-local'),issuelinks:[{outwardIssue:{key:'INC-1'}}]};
  const issue={id:'7',key:'APP-7',fields};
@@ -27,9 +27,9 @@ function fixture({denyAfter=Infinity,pageMode="revoked",model=false}={}){
   '@forge/kvs':{kvs:{get:k=>db.get(k),delete:k=>db.delete(k),set(k,v,opt){if(opt.keyPolicy&&db.has(k))throw Error();db.set(k,v);}}},
   '@forge/llm':model?{
    list:async()=>({models:[{model:'claude-haiku-test',status:'active'}]}),
-   chat:async()=>({choices:[{message:{content:JSON.stringify({
+   chat:async()=>{ if(modelStatus) throw Object.assign(new Error('internal diagnostic'),{status:modelStatus}); return {choices:[{message:{content:JSON.stringify({
     decision:'s0',constraints:[{reason:'s1',status:'unknown'}],alternatives:[],omittedConstraints:false
-   })}}]})
+   })}}]}}
   }:{},'@forge/resolver':class{define(k,v){handlers[k]=v}getDefinitions(){return handlers}}
  };
  const mod={exports:{}};
@@ -119,5 +119,18 @@ for(const pageMode of ['denied','revoked','changed']){
    assert.doesNotMatch(JSON.stringify(result),/Private decision|Keep Redis|cannot persist sessions|"45"/);
    assert.equal(posts.length,0);
   }
+ });
+}
+
+for(const [modelStatus,message] of [[429,/limit reached/],[503,/temporarily unavailable/]]){
+ test('Forge '+modelStatus+' yields a retryable finding without leaking diagnostics',async()=>{
+  const {fields,call,posts}=fixture({model:true,modelStatus});
+  fields.description=doc('Store login sessions in process memory during restart.');
+  const result=await call('review');
+  assert.equal(result.state,'Incomplete');
+  assert.match(result.message,message);
+  assert.doesNotMatch(result.message,/internal diagnostic/);
+  assert.ok(!result.token);
+  assert.equal(posts.length,0);
  });
 }

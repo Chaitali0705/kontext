@@ -107,3 +107,22 @@ test('confirmed comment displays a success message', async () => {
   assert.match(view.output(), /"appearance":"success"/);
   assert.match(view.output(), /Comment added/);
 });
+
+test('stale decisions suppress the previous verdict, evidence and draft',async()=>{
+ const view=await panel({review:{...review,evidence:['DEMO-8']},decisions:{revision:'v2',notice:'updated'}});
+ assert.match(view.output(),/Review outdated/);
+ assert.doesNotMatch(view.output(),/DEMO-8|Possible repeat|Simulate a restart|Preview comment/);
+});
+test('a stalled bridge releases the loading state and allows retry',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const data={review:new Promise(()=>{}),decisions:new Promise(()=>{})};
+ const view=await panel(data);
+ t.mock.timers.tick(25001);
+ await new Promise(setImmediate);
+ assert.match(view.output(),/Review unavailable/);
+ assert.match(view.output(),/Confluence unavailable/);
+ data.review=review;
+ data.decisions={revision:'v1',notice:'No references'};
+ await view.click('Review again');
+ assert.match(view.output(),/Preview comment/);
+});

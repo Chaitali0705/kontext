@@ -40,12 +40,13 @@ async function review(id, read, predict, searchPage, verify) {
     if (!Array.isArray(links) || links.length > 10) return incomplete;
     const evidence = [], sources = [];
     let structured=true, details={};
-    for (const link of links) {
-      const key = (link.inwardIssue || link.outwardIssue)?.key;
-      if (!key) return incomplete;
-      const source = await read(key);
-      if (!source?.key || !source.fields) return incomplete;
-      sources.push(source);
+    // Preserve Jira order for model indices, with at most three linked reads in flight.
+    const keys = [...new Set(links.map(link => (link.inwardIssue || link.outwardIssue)?.key))];
+    if (keys.some(key => !key)) return incomplete;
+    for (let start = 0; start < keys.length; start += 3) {
+      const batch = await Promise.all(keys.slice(start, start + 3).map(key => read(key)));
+      if (batch.some(source => !source?.key || !source.fields)) return incomplete;
+      sources.push(...batch);
     }
     const linked=new Set(sources.map(s=>s.key));
     let limited=false;
@@ -67,7 +68,9 @@ async function review(id, read, predict, searchPage, verify) {
     if (check || !component || !storage || (!structured && !evidence.length)) {
       const unavailable={state:'Incomplete',message:'Could not verify the proposal against available incidents. Check whether the sources describe the same failure mechanism.'};
       let match;
-      try { match=await analyze(issue,sources,predict,storage,check); } catch (err) { return {...unavailable,message:(err.guardianReason || 'Invalid model response.')+' Retry or inspect the incident manually.'}; }
+      try { match=await analyze(issue,sources,predict,storage,check); } catch (err) { return {...unavailable,message:(err?.guardianReason || 'Invalid model response.')+' Retry or inspect the incident manually.'}; }
+      if (match?.timeout) return {...unavailable,message:'AI review timed out. Review again or inspect the linked incidents.'};
+      if (match?.contradiction) return {...unavailable,message:'The proposed rollout order conflicts with the AI assessment. Verify when old readers stop before dropping the column.'};
       if (match?.formatError) return {...unavailable,message:'Forge AI returned unreadable JSON. Try again.'};
       if (match?.invalid) return {...unavailable,message:'AI excerpts did not match the Jira text. Check the linked evidence.'};
       if (!match) return unavailable;

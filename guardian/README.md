@@ -1,4 +1,7 @@
 # Kontext Guardian
+
+[Staging benchmark and reliability results](P1-RESULTS.md)
+
 Development candidate. See [P0 combined verification](P0-TEST.md) for the deployment and test plan. Jira comments require a confirmed preview. Rovo is read-only. Run npm ci, npm test and npm run build from guardian.
 For a fresh checkout, copy manifest.example.yml to manifest.yml. Keep the registered manifest local. Before deploying, register a unique app ID with forge register, run forge lint and verify permissions on an isolated Jira development site. Do not commit credentials.
 No external model, database or poller is required.
